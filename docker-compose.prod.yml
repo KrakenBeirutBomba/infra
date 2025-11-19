@@ -1,0 +1,48 @@
+services:
+  api:
+    build:
+      context: ../backend
+      dockerfile: dockerfile.prod # Production образ
+    container_name: bar-api
+    restart: always # Автоперезапуск при падении
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: ${DATABASE_URL} # Из .env (безопасно)
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy # Ждем готовности БД
+
+  db:
+    image: postgres:16-alpine
+    container_name: bar-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD} # Сильный пароль из .env
+      POSTGRES_DB: ${POSTGRES_DB}
+    # ❌ НЕ открываем порт наружу (безопасность!)
+    volumes:
+      - pgdata_bar_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: ../web
+      dockerfile: dockerfile.prod # Production образ (nginx)
+    container_name: bar-web
+    restart: always
+    ports:
+      - "127.0.0.1:8080:80" # HTTP
+    depends_on:
+      api:
+        condition: service_started
+
+volumes:
+  pgdata_bar_prod: # Отдельный volume для прода
